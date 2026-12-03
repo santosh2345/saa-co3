@@ -1,5 +1,5 @@
 // Builds public/index.html from src/index.template.html + data/questions.json
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
 
 const src = JSON.parse(readFileSync('data/questions.json', 'utf8')).data.questions;
 const qs = src.map(q => ({
@@ -20,3 +20,5 @@ const html = readFileSync('src/index.template.html', 'utf8').replace('__DATA__',
 mkdirSync('public', { recursive: true });
 writeFileSync('public/index.html', html);
 console.log(`${qs.length} questions -> public/index.html (${Math.round(html.length / 1024)} KB)`);
+
+copyFileSync('src/admin.html', 'public/admin.html'); // served at /admin

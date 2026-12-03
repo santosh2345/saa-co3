@@ -13,7 +13,9 @@ scripts/build.mjs          injects the questions into the template
 public/index.html          build output (generated, git-ignored)
 api/auth.js                sign up / sign in / sign out (Vercel Function)
 api/progress.js            load and save synced progress (Vercel Function)
+api/admin.js               admin: list users, reset passwords (/admin page)
 api/_lib.js                Redis + password helpers
+src/admin.html             the /admin page
 vercel.json                tells Vercel to run the build and serve public/
 ```
 
@@ -37,7 +39,7 @@ One-time setup in Vercel: **Project → Storage → Create Database → Upstash 
 
 ### Forgotten passwords
 
-Each account gets a one-time recovery code (shown at sign-up, or on the next visit for older accounts); **Forgot password?** on the sign-in screen uses it to set a new password. For a user who has lost both, reset it by hand with the Upstash values from Vercel:
+Each account gets a one-time recovery code (shown at sign-up, or on the next visit for older accounts); **Forgot password?** on the sign-in screen uses it to set a new password. For a user who has lost both, reset it at **/admin** (admin login is hardcoded in `api/admin.js` as a password hash), or from a terminal with the Upstash values from Vercel:
 
 ```
 KV_REST_API_URL=... KV_REST_API_TOKEN=... node scripts/reset-password.mjs <username> <new-password>

@@ -3,5 +3,6 @@
   "framework": null,
   "installCommand": "",
   "buildCommand": "npm run build",
-  "outputDirectory": "public"
+  "outputDirectory": "public",
+  "cleanUrls": true
 }

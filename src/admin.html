@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin · SAA-C03 Practice</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>☁️</text></svg>">
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--text:#1b1f24;--muted:#6a7280;--line:#e2e5ea;--accent:#ff9900;--ok:#1f9d55;--bad:#d64545}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1318;--panel:#171c23;--text:#e6e9ee;--muted:#8b94a3;--line:#262d37;--ok:#3ecf7a;--bad:#f07171}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input{font:inherit;color:inherit}
+main{max-width:760px;margin:0 auto;padding:24px 16px}
+h1{font-size:20px;margin:0 0 4px}h1 span{color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+.muted{color:var(--muted);font-size:13.5px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1b1f24;font-weight:600}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.field{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin:4px 0 10px}
+.err{color:var(--bad);font-size:13.5px;min-height:1em}.ok{color:var(--ok)}
+table{width:100%;border-collapse:collapse}
+td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+td.act{text-align:right;white-space:nowrap}
+.pw{font:600 14px ui-monospace,monospace;user-select:all}
+.top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>☁ <span>Admin</span></h1><span class="sp"></span><span class="muted" id="who"></span><a class="btn" href="/">Back to app</a></div>
+  <div id="view"></div>
+</main>
+<script>
+const AUTHKEY='saa-c03-admin';                      // Basic auth, kept for this tab only
+let AUTH=null;try{AUTH=sessionStorage.getItem(AUTHKEY)}catch(e){}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,body){
+  const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(AUTH?{Authorization:'Basic '+AUTH}:{})},body:body?JSON.stringify(body):undefined});
+  let d={};try{d=await r.json()}catch(e){}
+  if(!r.ok){const e=new Error(d.error||`Server error (${r.status})`);e.status=r.status;throw e;}
+  return d;
+}
+function randomPassword(){
+  const a='abcdefghjkmnpqrstuvwxyz23456789',b=crypto.getRandomValues(new Uint8Array(10));
+  return [...b].map(x=>a[x%a.length]).join('');
+}
+function signInView(msg){
+  $('#who').textContent='';
+  $('#view').innerHTML=`<div class="card"><p class="muted">${esc(msg||'Admin sign-in.')}</p>
+    <form id="f"><label class="muted">Username</label><input class="field" id="u" autocomplete="username" autocapitalize="none" required>
+    <label class="muted">Password</label><input class="field" id="p" type="password" autocomplete="current-password" required>
+    <div class="err" id="e"></div><button class="btn primary">Sign in</button></form></div>`;
+  $('#f').onsubmit=async ev=>{
+    ev.preventDefault();$('#e').textContent='';
+    AUTH=btoa(unescape(encodeURIComponent($('#u').value.trim()+':'+$('#p').value)));
+    sessionStorage.setItem(AUTHKEY,AUTH);load();
+  };
+  setTimeout(()=>$('#u')?.focus(),50);
+}
+async function load(){
+  if(!AUTH)return signInView();
+  $('#view').innerHTML='<div class="card muted">Loading users…</div>';
+  let d;
+  try{d=await api('admin');}
+  catch(e){
+    if(e.status===401){AUTH=null;sessionStorage.removeItem(AUTHKEY);return signInView(e.message);}
+    $('#view').innerHTML=`<div class="card"><p class="err">${esc(e.message)}</p><button class="btn" onclick="load()">Retry</button></div>`;return;
+  }
+  $('#who').innerHTML='<button class="btn" onclick="sessionStorage.removeItem(AUTHKEY);AUTH=null;signInView()">Sign out</button>';
+  $('#view').innerHTML=`<div class="card">
+    <input class="field" id="q" placeholder="Filter ${d.users.length} users…" autocapitalize="none">
+    <table><thead><tr><th>Username</th><th>Recovery code</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  const draw=()=>{
+    const q=$('#q').value.trim().toLowerCase();
+    $('#rows').innerHTML=d.users.filter(u=>u.username.includes(q)).map(u=>`<tr data-u="${esc(u.username)}">
+      <td>${esc(u.username)}</td><td class="muted">${u.hasCode?'saved':'none yet'}</td>
+      <td class="act"><button class="btn" data-reset>Reset password</button></td></tr>`).join('')||'<tr><td colspan="3" class="muted">No users</td></tr>';
+  };
+  $('#q').oninput=draw;draw();
+  $('#rows').onclick=async ev=>{
+    const btn=ev.target.closest('[data-reset]');if(!btn)return;
+    const row=btn.closest('tr'),user=row.dataset.u,cell=btn.parentElement;
+    const pw=prompt(`New password for "${user}" (min 6 characters):`,randomPassword());
+    if(pw==null)return;
+    btn.disabled=true;
+    try{await api('admin',{action:'reset',username:user,password:pw});
+      cell.innerHTML=`<span class="ok">New password:</span> <span class="pw">${esc(pw)}</span> <button class="btn" data-copy>Copy</button>`;
+      cell.querySelector('[data-copy]').onclick=()=>navigator.clipboard?.writeText(pw);
+      row.children[1].textContent='none yet';
+    }catch(e){btn.disabled=false;alert(e.message);}
+  };
+}
+load();
+</script>
+</body>
+</html>
