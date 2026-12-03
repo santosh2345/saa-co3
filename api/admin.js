@@ -4,6 +4,7 @@
 // and paste the output into ADMIN_PASSWORD_HASH.
 // GET  /api/admin                                  -> { users: [{ username, hasCode }] }
 // POST /api/admin { action: 'reset', username, password } -> sets a new password
+// POST /api/admin { action: 'clearprogress', username }    -> erases the user's synced progress
 import { redis, hashPassword, checkPassword, send, fail } from './_lib.js';
 
 const ADMIN_USERNAME = 'admin';
@@ -48,6 +49,13 @@ export default async function handler(req, res) {
 
     const { action, password } = req.body || {};
     const username = String(req.body?.username || '').trim().toLowerCase();
+    if (action === 'clearprogress') {
+      if (!(await redis('EXISTS', `user:${username}`))) return send(res, 404, { error: `No user named "${username}"` });
+      await redis('DEL', `progress:${username}`);
+      await redis('SET', `progress-reset:${username}`, Date.now()); // their devices drop older local copies too
+      console.log(`admin cleared progress for ${username}`);
+      return send(res, 200, { ok: true });
+    }
     if (action !== 'reset') return send(res, 400, { error: 'Unknown action' });
     if (typeof password !== 'string' || password.length < 6 || password.length > 200)
       return send(res, 400, { error: 'Password must be at least 6 characters' });

@@ -80,10 +80,18 @@ async function load(){
     const q=$('#q').value.trim().toLowerCase();
     $('#rows').innerHTML=d.users.filter(u=>u.username.includes(q)).map(u=>`<tr data-u="${esc(u.username)}">
       <td>${esc(u.username)}</td><td class="muted">${u.hasCode?'saved':'none yet'}</td>
-      <td class="act"><button class="btn" data-reset>Reset password</button></td></tr>`).join('')||'<tr><td colspan="3" class="muted">No users</td></tr>';
+      <td class="act"><button class="btn" data-clear title="Erase synced answers, flags and notes">Clear progress</button> <button class="btn" data-reset>Reset password</button></td></tr>`).join('')||'<tr><td colspan="3" class="muted">No users</td></tr>';
   };
   $('#q').oninput=draw;draw();
   $('#rows').onclick=async ev=>{
+    const clr=ev.target.closest('[data-clear]');
+    if(clr){
+      const u=clr.closest('tr').dataset.u;
+      if(!confirm(`Erase ALL synced progress, flags and notes for "${u}"? Their devices will drop it too. This cannot be undone.`))return;
+      clr.disabled=true;
+      try{await api('admin',{action:'clearprogress',username:u});clr.textContent='Cleared ✓';}catch(e){clr.disabled=false;alert(e.message);}
+      return;
+    }
     const btn=ev.target.closest('[data-reset]');if(!btn)return;
     const row=btn.closest('tr'),user=row.dataset.u,cell=btn.parentElement;
     const pw=prompt(`New password for "${user}" (min 6 characters):`,randomPassword());

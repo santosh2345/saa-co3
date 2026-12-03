@@ -547,6 +547,10 @@ document.addEventListener('keydown',e=>{
 const AUTHKEY='saa-c03-auth-v1', DIRTYKEY='saa-c03-dirty-v1';
 let AUTH=load(AUTHKEY,null);                 // {token, username}
 let dirty=new Set(load(DIRTYKEY,[]));        // question ids changed since last successful upload
+const OWNERKEY='saa-c03-owner-v1';
+let OWNER=load(OWNERKEY,AUTH?AUTH.username:null); // whose progress is stored on this device
+function setOwner(u){OWNER=u;try{localStorage.setItem(OWNERKEY,JSON.stringify(u))}catch(e){}}
+setOwner(OWNER);
 let syncState='', pushT=null, lastErr='';
 function saveAuth(){try{AUTH?localStorage.setItem(AUTHKEY,JSON.stringify(AUTH)):localStorage.removeItem(AUTHKEY)}catch(e){}}
 function saveDirty(){try{localStorage.setItem(DIRTYKEY,JSON.stringify([...dirty]))}catch(e){}}
@@ -614,7 +618,7 @@ function authModal(){
     return;
   }
   openModal(`<h3 style="margin-top:0">☁ Sync across devices</h3>
-    <p class="count">Create an account once, then sign in with it on your phone and laptop. Progress already on this device is kept and uploaded.</p>
+    <p class="count">Create an account once, then sign in with it on your phone and laptop. If this device already has answers from before you signed in, you'll be asked whether to add them.</p>
     <form id="authForm" autocomplete="on">
       <label class="count">Username</label><input class="field" id="authUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
       <label class="count">Password (min 6 characters)</label><input class="field" id="authPass" name="password" type="password" autocomplete="current-password" required minlength="6">
@@ -645,11 +649,28 @@ function bindAuthForm(){
     try{
       const d=await api('auth',{action,username:$('#authUser').value,password:$('#authPass').value,code:$('#authCode')?.value});
       AUTH={token:d.token,username:d.username};saveAuth();
-      if(d.recoveryCode)showRecoveryCode(d.recoveryCode);else closeModal();
-      Object.keys(P).forEach(id=>dirty.add(id));saveDirty();await pull();
+      afterSignIn(d);
     }catch(err){$('#authErr').textContent=err.message;btns.forEach(b=>b.disabled=false);}
   };
   setTimeout(()=>$('#authUser')?.focus(),50);
+}
+// Progress on this device belongs to OWNER (the last account signed in here, or null if nobody).
+// Never upload one account's progress into another account.
+function afterSignIn(d){
+  const n=Object.keys(P).length;
+  const finish=keep=>{
+    if(keep)Object.keys(P).forEach(id=>dirty.add(id));
+    else{P={};save();dirty.clear();refresh(true);}
+    setOwner(d.username);saveDirty();
+    if(d.recoveryCode)showRecoveryCode(d.recoveryCode);else closeModal();
+    pull();
+  };
+  if(OWNER===d.username||!n)return finish(true);
+  if(OWNER)return finish(false);                       // another account's progress: start clean
+  window._keepLocal=finish;
+  openModal(`<h3 style="margin-top:0">This device has ${n} answered question${n>1?'s':''}</h3>
+    <p class="count">They were answered while nobody was signed in. Add them to <b>${esc(d.username)}</b>'s account? Only say yes if they are yours.</p>
+    <div class="actions"><button class="btn primary" onclick="_keepLocal(true)">Yes, they're mine</button><button class="btn" onclick="_keepLocal(false)">No, discard them</button></div>`);
 }
 function showRecoveryCode(code){
   openModal(`<h3 style="margin-top:0">🔑 Save your recovery code</h3>
@@ -667,8 +688,10 @@ async function newRecoveryCode(){
 }
 async function signOut(){
   await push();
+  if(dirty.size&&!confirm(`${dirty.size} change${dirty.size>1?'s have':' has'} not uploaded yet (offline?). Sign out anyway and lose ${dirty.size>1?'them':'it'}?`))return;
   try{await api('auth',{action:'logout'});}catch(e){}
   AUTH=null;saveAuth();dirty.clear();saveDirty();setSync('');closeModal();
+  P={};save();setOwner(null);refresh(true);           // leave nothing behind for the next person
 }
 $('#syncBtn').onclick=authModal;
 document.addEventListener('visibilitychange',()=>{if(!AUTH)return;if(document.visibilityState==='visible')pull();else push({keepalive:true});});
