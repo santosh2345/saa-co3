@@ -68,8 +68,8 @@ export default async function handler(req, res) {
       return send(res, 200, { ok: true, count: entries.length });
     }
     if (action !== 'reset') return send(res, 400, { error: 'Unknown action' });
-    if (typeof password !== 'string' || password.length < 6 || password.length > 200)
-      return send(res, 400, { error: 'Password must be at least 6 characters' });
+    if (typeof password !== 'string' || !password || password.length > 200)
+      return send(res, 400, { error: 'Please enter a password' });
     if (!(await redis('EXISTS', `user:${username}`))) return send(res, 404, { error: `No user named "${username}"` });
 
     await redis('SET', `user:${username}`, hashPassword(password));

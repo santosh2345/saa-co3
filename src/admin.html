@@ -94,7 +94,7 @@ async function load(){
     }
     const btn=ev.target.closest('[data-reset]');if(!btn)return;
     const row=btn.closest('tr'),user=row.dataset.u,cell=btn.parentElement;
-    const pw=prompt(`New password for "${user}" (min 6 characters):`,randomPassword());
+    const pw=prompt(`New password for "${user}":`,randomPassword());
     if(pw==null)return;
     btn.disabled=true;
     try{await api('admin',{action:'reset',username:user,password:pw});

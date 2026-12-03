@@ -38,8 +38,8 @@ export default async function handler(req, res) {
 
     if (!/^[a-z0-9_.-]{3,32}$/.test(username))
       return send(res, 400, { error: 'Username must be 3–32 characters: letters, numbers, _ . -' });
-    if (typeof password !== 'string' || password.length < 6 || password.length > 200)
-      return send(res, 400, { error: 'Password must be at least 6 characters' });
+    if (typeof password !== 'string' || !password || password.length > 200)
+      return send(res, 400, { error: 'Please enter a password' });
 
     // Basic brute-force protection: 20 attempts per username per 15 minutes.
     let recoveryCode;
