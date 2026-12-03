@@ -5,6 +5,8 @@
 // GET  /api/admin                                  -> { users: [{ username, hasCode }] }
 // POST /api/admin { action: 'reset', username, password } -> sets a new password
 // POST /api/admin { action: 'clearprogress', username }    -> erases the user's synced progress
+// GET  /api/admin?progress=<username>                       -> { progress } for that user
+// POST /api/admin { action: 'setprogress', username, progress } -> replaces it exactly
 import { redis, hashPassword, checkPassword, send, fail } from './_lib.js';
 
 const ADMIN_USERNAME = 'admin';
@@ -39,6 +41,13 @@ export default async function handler(req, res) {
       return send(res, 401, { error: 'Wrong admin username or password' });
     }
 
+    if (req.method === 'GET' && req.query?.progress) {
+      const u = String(req.query.progress).toLowerCase();
+      const flat = (await redis('HGETALL', `progress:${u}`)) || [];
+      const progress = {};
+      for (let i = 0; i < flat.length; i += 2) progress[flat[i]] = JSON.parse(flat[i + 1]);
+      return send(res, 200, { progress, resetAt: Number(await redis('GET', `progress-reset:${u}`)) || 0 });
+    }
     if (req.method === 'GET') {
       const [users, codes] = await Promise.all([scanNames('user:'), scanNames('recovery:')]);
       const withCode = new Set(codes);
@@ -49,12 +58,14 @@ export default async function handler(req, res) {
 
     const { action, password } = req.body || {};
     const username = String(req.body?.username || '').trim().toLowerCase();
-    if (action === 'clearprogress') {
+    if (action === 'clearprogress' || action === 'setprogress') {
       if (!(await redis('EXISTS', `user:${username}`))) return send(res, 404, { error: `No user named "${username}"` });
       await redis('DEL', `progress:${username}`);
+      const entries = action === 'setprogress' ? Object.entries(req.body.progress || {}) : [];
+      if (entries.length) await redis('HSET', `progress:${username}`, ...entries.flatMap(([id, v]) => [id, JSON.stringify(v)]));
       await redis('SET', `progress-reset:${username}`, Date.now()); // their devices drop older local copies too
-      console.log(`admin cleared progress for ${username}`);
-      return send(res, 200, { ok: true });
+      console.log(`admin ${action} for ${username}: ${entries.length} entries`);
+      return send(res, 200, { ok: true, count: entries.length });
     }
     if (action !== 'reset') return send(res, 400, { error: 'Unknown action' });
     if (typeof password !== 'string' || password.length < 6 || password.length > 200)
