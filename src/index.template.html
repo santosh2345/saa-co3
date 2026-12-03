@@ -657,6 +657,11 @@ function showRecoveryCode(code){
     <p style="font:600 1.2em ui-monospace,monospace;user-select:all;text-align:center">${esc(code)}</p>
     <div class="actions"><button class="btn" onclick="navigator.clipboard?.writeText('${esc(code)}').then(()=>flash('Copied'))">Copy</button><span class="sp"></span><button class="btn primary" onclick="closeModal()">I saved it</button></div>`);
 }
+// Accounts made before recovery codes existed: hand out a code once, on the next visit.
+async function ensureRecoveryCode(){
+  if(!AUTH)return;
+  try{const d=await api('auth',{action:'ensurecode'});if(d.recoveryCode)showRecoveryCode(d.recoveryCode);}catch(e){}
+}
 async function newRecoveryCode(){
   try{showRecoveryCode((await api('auth',{action:'newcode'})).recoveryCode);}catch(e){flash(e.message);}
 }
@@ -717,13 +722,13 @@ function gateSubmit(){
   renderGate(true);celebrate(ok);
   if(!ok){const c=$('#gateCard');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');}
 }
-function gateUnlock(){try{sessionStorage.setItem(GATEKEY,'1')}catch(e){}$('#gate').classList.remove('show');UI.cur=gateQ.id;save();refresh(true);}
+function gateUnlock(){try{sessionStorage.setItem(GATEKEY,'1')}catch(e){}$('#gate').classList.remove('show');UI.cur=gateQ.id;save();refresh(true);ensureRecoveryCode();}
 function openGate(){gateQ=gatePickQ();gatePick=[];renderGate(false);$('#gate').classList.add('show');}
 
 if(UI.theme&&UI.theme!=='auto')document.documentElement.dataset.theme=UI.theme;
 try{const ex=JSON.parse(localStorage.getItem('saa-c03-exam'));if(ex&&!ex.done)exam=ex;}catch(e){}
 syncControls();refresh(true);renderSync();pull();
-if(!gateDone())openGate();
+if(!gateDone())openGate();else ensureRecoveryCode();
 </script>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>

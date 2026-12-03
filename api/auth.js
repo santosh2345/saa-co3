@@ -1,4 +1,4 @@
-// POST /api/auth  { action: 'signup' | 'login' | 'logout' | 'reset' | 'newcode', username, password, code }
+// POST /api/auth  { action: 'signup' | 'login' | 'logout' | 'reset' | 'newcode' | 'ensurecode', username, password, code }
 // signup and reset return a one-time recovery code; reset uses it to set a new password.
 import { randomBytes } from 'node:crypto';
 import { redis, hashPassword, checkPassword, createSession, userFromRequest, send, fail } from './_lib.js';
@@ -28,6 +28,14 @@ export default async function handler(req, res) {
       return send(res, 200, { recoveryCode: await newRecoveryCode(user) });
     }
 
+    // Accounts made before recovery codes existed get one the next time they open the app.
+    if (action === 'ensurecode') {
+      const user = await userFromRequest(req);
+      if (!user) return send(res, 401, { error: 'Please sign in again' });
+      if (await redis('EXISTS', `recovery:${user}`)) return send(res, 200, {});
+      return send(res, 200, { recoveryCode: await newRecoveryCode(user) });
+    }
+
     if (!/^[a-z0-9_.-]{3,32}$/.test(username))
       return send(res, 400, { error: 'Username must be 3–32 characters: letters, numbers, _ . -' });
     if (typeof password !== 'string' || password.length < 6 || password.length > 200)
@@ -47,6 +55,7 @@ export default async function handler(req, res) {
       const stored = await redis('GET', `user:${username}`);
       if (!stored || !checkPassword(password, stored))
         return send(res, 401, { error: 'Wrong username or password' });
+      if (!(await redis('EXISTS', `recovery:${username}`))) recoveryCode = await newRecoveryCode(username);
     } else if (action === 'reset') {
       const stored = await redis('GET', `recovery:${username}`);
       if (!stored || !checkPassword(normCode(req.body?.code), stored))

@@ -34,3 +34,11 @@ Import the GitHub repo in Vercel. `vercel.json` sets everything (no framework, b
 Optional sign-in (username + password) syncs progress, flags and notes between phone and laptop. Data is stored in Upstash Redis; passwords are hashed with scrypt.
 
 One-time setup in Vercel: **Project → Storage → Create Database → Upstash (Redis) → Connect to project**, then redeploy. The integration adds the `KV_REST_API_URL` and `KV_REST_API_TOKEN` environment variables the API reads. Without it the app still works, just without sync.
+
+### Forgotten passwords
+
+Each account gets a one-time recovery code (shown at sign-up, or on the next visit for older accounts); **Forgot password?** on the sign-in screen uses it to set a new password. For a user who has lost both, reset it by hand with the Upstash values from Vercel:
+
+```
+KV_REST_API_URL=... KV_REST_API_TOKEN=... node scripts/reset-password.mjs <username> <new-password>
+```
