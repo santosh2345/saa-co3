@@ -610,7 +610,7 @@ function authModal(){
       <p><span class="dot ${syncState}"></span>${msg}${n?` · ${n} change${n>1?'s':''} waiting to upload`:''}</p>
       ${lastErr?`<p class="err">${esc(lastErr)}</p>`:''}
       <p class="count">Sign in with the same username on your phone and laptop. Progress, flags and notes sync automatically.</p>
-      <div class="actions"><button class="btn primary" onclick="closeModal();pull()">Sync now</button><button class="btn" onclick="signOut()">Sign out</button><span class="sp"></span><button class="btn" onclick="closeModal()">Close</button></div>`);
+      <div class="actions"><button class="btn primary" onclick="closeModal();pull()">Sync now</button><button class="btn" onclick="signOut()">Sign out</button><button class="btn" onclick="newRecoveryCode()" title="For resetting a forgotten password">New recovery code</button><span class="sp"></span><button class="btn" onclick="closeModal()">Close</button></div>`);
     return;
   }
   openModal(`<h3 style="margin-top:0">☁ Sync across devices</h3>
@@ -620,19 +620,45 @@ function authModal(){
       <label class="count">Password (min 6 characters)</label><input class="field" id="authPass" name="password" type="password" autocomplete="current-password" required minlength="6">
       <div class="err" id="authErr"></div>
       <div class="actions"><button class="btn primary" type="submit" data-a="login">Sign in</button><button class="btn" type="submit" data-a="signup">Create account</button><span class="sp"></span><button class="btn" type="button" onclick="closeModal()">Cancel</button></div>
+      <p class="count"><a href="#" onclick="event.preventDefault();resetModal()">Forgot password?</a></p>
     </form>`);
+  bindAuthForm();
+}
+function resetModal(){
+  openModal(`<h3 style="margin-top:0">🔑 Reset password</h3>
+    <p class="count">Enter the recovery code you saved when you created your account.</p>
+    <form id="authForm" autocomplete="on">
+      <label class="count">Username</label><input class="field" id="authUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      <label class="count">Recovery code</label><input class="field" id="authCode" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="xxxx-xxxx-xxxx-xxxx-xxxx">
+      <label class="count">New password (min 6 characters)</label><input class="field" id="authPass" name="password" type="password" autocomplete="new-password" required minlength="6">
+      <div class="err" id="authErr"></div>
+      <div class="actions"><button class="btn primary" type="submit" data-a="reset">Set new password</button><span class="sp"></span><button class="btn" type="button" onclick="authModal()">Back</button></div>
+    </form>`);
+  bindAuthForm();
+}
+function bindAuthForm(){
   const f=$('#authForm');
   f.onsubmit=async e=>{
     e.preventDefault();
-    const action=e.submitter?.dataset.a||'login';
+    const action=e.submitter?.dataset.a||f.querySelector('[data-a]').dataset.a;
     const btns=f.querySelectorAll('button');btns.forEach(b=>b.disabled=true);$('#authErr').textContent='';
     try{
-      const d=await api('auth',{action,username:$('#authUser').value,password:$('#authPass').value});
-      AUTH={token:d.token,username:d.username};saveAuth();closeModal();
+      const d=await api('auth',{action,username:$('#authUser').value,password:$('#authPass').value,code:$('#authCode')?.value});
+      AUTH={token:d.token,username:d.username};saveAuth();
+      if(d.recoveryCode)showRecoveryCode(d.recoveryCode);else closeModal();
       Object.keys(P).forEach(id=>dirty.add(id));saveDirty();await pull();
     }catch(err){$('#authErr').textContent=err.message;btns.forEach(b=>b.disabled=false);}
   };
   setTimeout(()=>$('#authUser')?.focus(),50);
+}
+function showRecoveryCode(code){
+  openModal(`<h3 style="margin-top:0">🔑 Save your recovery code</h3>
+    <p class="count">If you forget your password, this code lets you set a new one. It is shown only once, and any older code stops working.</p>
+    <p style="font:600 1.2em ui-monospace,monospace;user-select:all;text-align:center">${esc(code)}</p>
+    <div class="actions"><button class="btn" onclick="navigator.clipboard?.writeText('${esc(code)}').then(()=>flash('Copied'))">Copy</button><span class="sp"></span><button class="btn primary" onclick="closeModal()">I saved it</button></div>`);
+}
+async function newRecoveryCode(){
+  try{showRecoveryCode((await api('auth',{action:'newcode'})).recoveryCode);}catch(e){flash(e.message);}
 }
 async function signOut(){
   await push();
